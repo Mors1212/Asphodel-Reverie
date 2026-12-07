@@ -12,6 +12,7 @@
    body.mg-panel-slider  slider thumb picture     (only if Custom CSS sets --function-slider-icon or --function-control-icon)
    body.mg-panel-check   checked checkbox picture (only if Custom CSS sets --function-checkbox-icon or --function-control-icon)
    body.mg-topbar      top-bar layout for picture icons (only if a --topbar-icon-* is set)
+   body.ar-index-on    Asphodel index cover on the welcome screen (its own switch in the panel)
    .mg-icon            put on each button whose picture is set in Custom CSS
    One "Enable" switch in the extension settings sets all of them.
    ===================================================== */
@@ -38,6 +39,8 @@ body {
     --mg-line: rgba(190, 194, 184, 0.20);
     --mg-accent: var(--customThemeColor, #b3352c);
     --mg-accent-text: color-mix(in srgb, var(--mg-accent) 50%, #ffe3dd);
+    /* "Interface Text" kept apart: inside #chat --SmartThemeBodyColor becomes the chat text colour */
+    --ar-ui-text: var(--SmartThemeBodyColor);
 }
 
 
@@ -1475,7 +1478,9 @@ body.mg-font #send_form {
    11. PRESET PANEL — Parameters / Prompts tabs
    From Chat Completion Tabs by Rivelle <rivelle.days@gmail.com>, AGPL-3.0
    https://github.com/RivelleDays/SillyTavern-ChatCompletionTabs
-   Copied as is; only that extension's own settings-drawer rule is left out.
+   Copied as is, except: that extension's own settings-drawer rule is left
+   out, and the animation is renamed (fadeIn -> ar-tab-fade-in) so it cannot
+   clash with another extension's fadeIn.
    See THIRD-PARTY-NOTICES.md.
    ===================================================== */
 
@@ -1484,10 +1489,10 @@ body.mg-font #send_form {
 /* Base Tab Content */
 .openai-tab-content {
     display: none;
-    animation: fadeIn var(--animation-duration-slow, 0.2s) ease-in-out;
+    animation: ar-tab-fade-in var(--animation-duration-slow, 0.2s) ease-in-out;
 }
 
-@keyframes fadeIn {
+@keyframes ar-tab-fade-in {
     from {
         opacity: 0;
         transform: translateY(10px);
@@ -1611,6 +1616,219 @@ body.mg-tools #vertexai_express_config > h4 > a {
     margin-top: 2px;
 }
 
+
+/* =====================================================
+   13. ASPHODEL INDEX — the welcome-screen cover
+   index.js puts .ar-index right under SillyTavern's welcome header and
+   fills it from the welcome character. Colours follow the theme:
+   Interface Text for the words and barcode, Primary Theme Color for the
+   small accent line.
+   ===================================================== */
+
+/* the welcome character's greeting gives way to the cover */
+body.ar-index-on #chat > .mes[type="assistant_message"] {
+    display: none !important;
+}
+
+.ar-index {
+    position: relative;
+    isolation: isolate;
+    box-sizing: border-box;
+    width: 100%;
+    aspect-ratio: 2 / 3;
+    max-height: min(78vh, 760px);
+    margin: 6px 0 18px;
+    overflow: hidden;
+    border-radius: 2px;
+    background: repeating-linear-gradient(135deg, #1a1b1c 0 14px, #161718 14px 28px);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+    color: var(--ar-ui-text, #dcdcd2);
+    font-family: var(--mg-serif);
+    text-align: left;
+}
+
+.ar-index .ar-index-picture {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    object-fit: cover;
+    object-position: center 20%;
+}
+
+/* masthead: VOL / NO / month, then the character's name */
+.ar-index .ar-index-top {
+    position: absolute;
+    inset: 0 0 auto 0;
+    z-index: 1;
+    padding: 14px 16px 60px;
+    text-align: center;
+    background: linear-gradient(rgba(8, 8, 10, 0.75), rgba(8, 8, 10, 0));
+}
+
+.ar-index .ar-index-meta {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--mg-mono);
+    font-size: 9px;
+    line-height: 1.2;
+    letter-spacing: 0.24em;
+    opacity: 0.85;
+}
+
+.ar-index .ar-index-name {
+    margin: 8px 0 0;
+    padding: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    color: inherit;
+    font-family: var(--mg-serif);
+    font-size: 42px;
+    font-style: italic;
+    font-weight: 400;
+    line-height: 1.05;
+    letter-spacing: -0.015em;
+    text-shadow: 0 2px 12px rgba(0, 0, 0, 0.7);
+}
+
+/* cover lines on the left, barcode on the right */
+.ar-index .ar-index-bottom {
+    position: absolute;
+    inset: auto 0 0 0;
+    z-index: 1;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 90px 18px 18px;
+    background: linear-gradient(rgba(8, 8, 10, 0), rgba(8, 8, 10, 0.92) 55%);
+}
+
+.ar-index .ar-index-lines {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.ar-index .ar-index-kicker,
+.ar-index .ar-index-sub {
+    font-family: var(--mg-mono);
+    font-size: 9px;
+    line-height: 1.4;
+}
+
+.ar-index .ar-index-kicker {
+    letter-spacing: 0.26em;
+    color: var(--mg-accent-text);
+}
+
+.ar-index .ar-index-headline {
+    font-size: 23px;
+    font-style: italic;
+    line-height: 1.15;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+.ar-index .ar-index-sub {
+    letter-spacing: 0.16em;
+    opacity: 0.7;
+}
+
+.ar-index .ar-index-barcode {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding-bottom: 2px;
+    font-family: var(--mg-mono);
+    font-size: 8px;
+    letter-spacing: 0.12em;
+    opacity: 0.9;
+}
+
+.ar-index .ar-index-bars {
+    display: block;
+    width: 58px;
+    height: 30px;
+    background: repeating-linear-gradient(90deg,
+        currentColor 0 2px, transparent 2px 3px,
+        currentColor 3px 4px, transparent 4px 6px,
+        currentColor 6px 9px, transparent 9px 10px);
+}
+
+/* the small copy in the cover editor */
+.ar-index.ar-index-mini {
+    aspect-ratio: auto;
+    height: 170px;
+    max-height: none;
+    margin: 0;
+}
+
+.ar-index-mini .ar-index-top { padding: 8px 10px 30px; }
+.ar-index-mini .ar-index-meta { font-size: 7px; letter-spacing: 0.2em; }
+.ar-index-mini .ar-index-name { margin-top: 3px; font-size: 22px; }
+.ar-index-mini .ar-index-bottom { gap: 10px; padding: 30px 10px 10px; }
+.ar-index-mini .ar-index-lines { gap: 3px; }
+.ar-index-mini .ar-index-kicker,
+.ar-index-mini .ar-index-sub { font-size: 7px; }
+.ar-index-mini .ar-index-headline { font-size: 14px; }
+.ar-index-mini .ar-index-barcode { font-size: 6px; gap: 2px; }
+.ar-index-mini .ar-index-bars { width: 34px; height: 18px; }
+
+/* panel: the switch with a small pencil beside it, then its hint */
+.mg-index-row { display: flex; flex-direction: column; gap: 4px; }
+.mg-index-line { display: flex; align-items: center; gap: 10px; }
+.mg-index-line > .checkbox_label { margin: 0; }
+.mg-index-edit { flex: none; margin: 0; padding: 5px; font-size: .85em; }
+.mg-index-hint { margin-left: 24px; opacity: .7; line-height: 1.3; }
+.mg-hidden { display: none !important; }
+
+/* cover editor */
+.mg-index-preview { margin: 2px 0 4px; }
+.mg-index-field { display: flex; flex-direction: column; gap: 4px; margin: 0; }
+.mg-index-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mg-index-head > :first-child { margin: 0; font-size: .9em; font-weight: 600; }
+.mg-index-head small { margin-left: 6px; font-weight: 400; opacity: .6; }
+.mg-index-color { flex: none; display: flex; align-items: center; gap: 6px; }
+.mg-index-color > .mg-index-code { width: 8.5em; height: auto; margin: 0; padding: 3px 6px; font-size: .85em; }
+.mg-index-field > input,
+.mg-index-field > textarea { margin: 0; }
+.mg-index-field > textarea { resize: none; line-height: 1.4; }
+.mg-index-reset { align-self: flex-start; width: auto; margin: 0; padding: 4px 10px; }
+
+/* Save in our editors takes the Primary Theme Color */
+.popup:has(.mg-css-editor) .popup-button-ok,
+.mg-css-card:has(.mg-css-editor) .mg-save {
+    background-color: var(--customThemeColor, #7a2323) !important;
+    border-color: var(--customThemeColor, #7a2323) !important;
+    color: #f3e9e4 !important;
+    filter: none !important;
+}
+
+.popup:has(.mg-css-editor) .popup-button-ok:hover,
+.mg-css-card:has(.mg-css-editor) .mg-save:hover {
+    filter: brightness(1.15) !important;
+}
+
+
+/* order lists (Sampler Priority and the like): index.js lays this handle over
+   the ☰ of each row on touch screens, and only the handle starts a drag */
+.prompt_order > div > .ar-sort-handle {
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: 1; /* above the row's own ☰, which is drawn after it */
+    width: 30px;
+    cursor: grab;
+    touch-action: none;
+}
 
 /* =====================================================
    SLIDERS ON TOUCH SCREENS: only the handle can be dragged

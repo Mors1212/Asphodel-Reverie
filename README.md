@@ -27,6 +27,7 @@ Without a theme that sets pictures, you get the same layout with normal icons (i
 | Logo on the welcome screen | **Your UI theme** (Custom CSS) |
 | Chat tint, blur, fonts, underline, shadow and border colours | **Your UI theme** (ST theme settings) |
 | Character and persona pictures | The cards and personas you have |
+| Name and picture on the Asphodel index cover | **Your welcome character** |
 | Layout of every page, card designs, icon sizes and positions | **Asphodel Reverie** |
 | Accent, background, top bar and icon colours; interface and chat text, italic and quote colours; user and AI message boxes; avatar settings | **Asphodel Reverie** (theme preset) |
 
@@ -44,6 +45,11 @@ All taken on a phone, with my theme.
 | ![Persona page](screenshots/persona.jpg) | ![Character library, list view](screenshots/library-list.jpg) | ![Character library, grid view](screenshots/library-grid.jpg) |
 | Magazine covers, pinning, the active persona marked. | Wide cards with a large picture and a number. | Magazine covers, 2 to 6 columns. |
 
+| Asphodel index | Cover editor |
+| --- | --- |
+| ![Asphodel index cover on the welcome screen](screenshots/index.jpg) | ![Asphodel index cover editor](screenshots/index-editor.jpg) |
+| The welcome screen as a magazine cover, starring the welcome character. | Cover lines and a colour for each, with a live preview. |
+
 ## Features
 
 **Pages**
@@ -53,6 +59,7 @@ All taken on a phone, with my theme.
 - **Persona page** as a grid of covers. The active persona is marked, and you can pin personas to the top.
 - **Tidier toolbars**: buttons stay on one row and no longer wrap onto a line of their own.
 - **Welcome screen** with a larger logo and without the shortcut buttons.
+- **Asphodel index** (optional): a magazine cover on the welcome screen, starring your welcome character. See [Asphodel index](#asphodel-index).
 - **Preset panel tabs**: Parameters and Prompts on separate tabs (from Chat Completion Tabs, with its own on/off switch).
 
 **For theme makers**
@@ -182,16 +189,44 @@ Everything is in **Extensions** → **Asphodel Reverie**.
 | --- | --- |
 | Enable Asphodel Reverie | Turns the whole theme on or off |
 | Preset tabs | Enable Parameters / Prompts tabs in the preset panel |
+| Asphodel index | Puts a magazine cover on the welcome screen. The pencil beside it opens the cover editor |
 | Grid columns | 2 to 6 columns for the library and persona grids |
 | Notifications | The style of pop-up notifications. "Basic" is the default; "None" is ST's own look |
 | Theme preset | Save, load, import and export the values below |
 | Interface tab | Primary and secondary theme colour, main and secondary background colour, top bar colour, icon colour, interface text colour |
 | Chat tab | Avatar width and position, avatar border, chat text, italic text and quote text colour, user and AI message box colour |
 
+## Asphodel index
+
+A magazine cover on the welcome screen, in place of the welcome character's greeting. 
+
+**Turn it on:** tick **Asphodel index** in the settings. A pencil appears beside it; tap it to edit the cover.
+
+**What the cover shows**
+
+| Part | Where it comes from |
+| --- | --- |
+| Name at the top | Your welcome character.  |
+| Cover picture | Your welcome character's picture, at full size |
+| VOL. / NO. / month, and the barcode number | Today's date: the volume is the year, the number is the day of the year |
+| Three cover lines | Written by you in the cover editor, or the defaults below |
+
+To choose the welcome character, open that character's **More…** menu and set it as the welcome page assistant. With none chosen, SillyTavern's default Assistant is used.
+
+**The cover editor**
+
+- A small preview that changes as you type.
+- **Small line above**, **Headline** (up to 2 lines) and **Small line below**. A line left empty uses its default.
+- **A colour for each line, and for the name**, so the words stay readable on any picture. Pick one with the swatch or type a code (`#hex` or `rgba()`). An empty box uses the theme's colour, shown in the box as a hint.
+- **Reset to default** clears the lines and the colours.
+
+Without your own colours, the cover follows the theme: the words and the barcode take the **Interface Text** colour, and the small line above takes a lighter shade of the **Primary Theme Color**.
+
 ## Good to know
 
 - The chat style is locked to Moonlit Echoes' Whisper while the extension is on.
 - Visual Novel mode is not styled.
+- While Asphodel index is on, the welcome character's greeting is not shown on the welcome screen.
 
 ## Credits
 

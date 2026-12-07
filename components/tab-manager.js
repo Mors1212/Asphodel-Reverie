@@ -1,5 +1,11 @@
 /**
  * Generic Tab Manager for dynamic tab creation and management
+ *
+ * [Asphodel Reverie, 7 December 2026] Every panel moved into a tab now leaves a
+ * marker at its original place, and goes back there when the tabs are removed
+ * (switching the tabs off, or leaving Chat Completion). Before, the panels were
+ * all appended to the end of one container, out of SillyTavern's order, until
+ * the page was reloaded.
  */
 
 export class TabManager {
@@ -19,6 +25,7 @@ export class TabManager {
         };
 
         this.activeTab = this.config.defaultTab;
+        this.homes = []; // [element, marker] for each panel moved into a tab
         this.tabButtonsContainer = null;
         this.isTabsCreated = false;
         this.enabled = true;
@@ -59,8 +66,27 @@ export class TabManager {
         }
     }
 
+    // Moves a panel into a tab, leaving a marker where it was
+    moveIntoTab(element, tabContainer) {
+        const marker = document.createComment('tab-manager: original place');
+        element.before(marker);
+        this.homes.push([element, marker]);
+        tabContainer.appendChild(element);
+    }
+
+    // Puts every moved panel back at its marker, last moved first, so a panel
+    // that was inside another one goes back inside it
+    restoreHomes() {
+        for (const [element, marker] of this.homes.reverse()) {
+            if (marker.isConnected) marker.replaceWith(element);
+            else marker.remove();
+        }
+        this.homes = [];
+    }
+
     // Force remove all tab-related elements by class name
     forceRemoveAllTabElements() {
+        this.restoreHomes(); // never remove a tab with SillyTavern's panels still in it
         // Remove tab buttons container
         const tabButtons = document.querySelectorAll(`.${this.config.className}-buttons`);
         tabButtons.forEach(el => el.remove());
@@ -204,7 +230,7 @@ export class TabManager {
                                        element;
 
                         if (wrapper && !tabContainer.contains(wrapper) && wrapper.parentNode) {
-                            tabContainer.appendChild(wrapper);
+                            this.moveIntoTab(wrapper, tabContainer);
                         }
                     });
                 });
@@ -250,18 +276,17 @@ export class TabManager {
                 originalContainer.appendChild(element);
             });
         } else {
-            // Original behavior: move content back to original container
-            if (originalContainer) {
-                Object.keys(this.config.tabs).forEach(id => {
-                    const tabContent = document.querySelector(`#${this.config.tabPrefix}-content-${id}`);
-                    if (tabContent) {
-                        while (tabContent.firstChild) {
-                            originalContainer.appendChild(tabContent.firstChild);
-                        }
-                        tabContent.remove();
-                    }
-                });
-            }
+            // Put every panel back where it was, then drop the empty tabs
+            this.restoreHomes();
+            Object.keys(this.config.tabs).forEach(id => {
+                const tabContent = document.querySelector(`#${this.config.tabPrefix}-content-${id}`);
+                if (!tabContent) return;
+                // anything without a marker (should not happen) goes to the container, as before
+                while (originalContainer && tabContent.firstChild) {
+                    originalContainer.appendChild(tabContent.firstChild);
+                }
+                tabContent.remove();
+            });
         }
 
         // Force remove any remaining tab elements

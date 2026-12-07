@@ -5,8 +5,8 @@
    This file handles the settings panel, loads the base layer, locks the chat
    to the Whisper style, keeps the theme presets (colours, Whisper, avatar
    border), moves two library toolbar buttons, adds persona pinning, loads the
-   chosen notification style, and on phones moves the Custom CSS editor up
-   below Theme Colors.
+   chosen notification style, puts the Asphodel index cover on the welcome
+   screen, and on phones moves the Custom CSS editor up below Theme Colors.
 
    Licence: AGPL-3.0 (see LICENSE). Includes parts of Moonlit Echoes Theme and
    Chat Completion Tabs, both by Rivelle — see THIRD-PARTY-NOTICES.md. */
@@ -21,6 +21,9 @@ const DEFAULTS = {
     toastTheme: 'basic', // 'none', a built-in id, or a custom id
     customToasts: {},    // id -> { name, css } (made or imported by the user)
     presetTabs: true,    // Parameters / Prompts tabs in the preset panel
+    index: false,        // Asphodel index: a magazine cover on the welcome screen
+    indexText: {},       // the cover lines the user wrote: { kicker, headline, sub }
+    indexColors: {},     // a colour per line, empty = the theme's: { name, kicker, headline, sub }
     look: {},            // the theme values in use right now (see DEFAULT_LOOK)
     presets: {},         // name -> saved theme values (made or imported by the user)
     activePreset: 'Default',
@@ -92,28 +95,70 @@ const MAX_TOAST_CSS = 200000;
 const THEME_CLASSES = ['mg-lib', 'mg-persona', 'mg-tools', 'mg-home', 'mg-font'];
 
 /* Always returns the one stored settings object (never a copy),
-   so a reference taken earlier stays valid. */
+   so a reference taken earlier stays valid. It is checked and repaired once;
+   after that every change goes through code that keeps it valid. This is
+   called on every click and every body class change, so it has to be cheap. */
+const checkedSettings = new WeakSet();
+
 function getSettings() {
     const { extensionSettings } = SillyTavern.getContext();
     let s = extensionSettings[MODULE];
     if (!s || typeof s !== 'object') s = extensionSettings[MODULE] = {};
+    if (checkedSettings.has(s)) return s;
     for (const [key, value] of Object.entries(DEFAULTS)) {
         if (s[key] === undefined) s[key] = Array.isArray(value) ? [] : (value && typeof value === 'object' ? {} : value);
     }
     if (!Array.isArray(s.pinned)) s.pinned = [];
     if (!s.customToasts || typeof s.customToasts !== 'object') s.customToasts = {};
+    if (!s.indexText || typeof s.indexText !== 'object' || Array.isArray(s.indexText)) s.indexText = {};
+    if (!s.indexColors || typeof s.indexColors !== 'object' || Array.isArray(s.indexColors)) s.indexColors = {};
+    delete s.indexGreeting; // option from the previous version, now gone
     if (!s.presets || typeof s.presets !== 'object' || Array.isArray(s.presets)) s.presets = {};
     delete s.presets[DEFAULT_PRESET]; // the built-in one always comes from the code
     if (s.activePreset !== DEFAULT_PRESET && !Object.hasOwn(s.presets, s.activePreset)) s.activePreset = DEFAULT_PRESET;
     s.look = cleanLook(s.look, lookBase());
+    checkedSettings.add(s);
     return s;
+}
+
+/* Grid columns, kept between 2 and 6. */
+function gridCols() {
+    return Math.min(6, Math.max(2, Number(getSettings().gridCols) || DEFAULTS.gridCols));
 }
 
 function save() {
     SillyTavern.getContext().saveSettingsDebounced();
 }
 
+/* Save, re-apply the theme and refresh the panel: the usual end of a change. */
+function commitChange() {
+    save();
+    apply();
+    syncSettingsUI();
+}
+
 /* ---------- small helpers ---------- */
+
+const byId = (id) => document.getElementById(id);
+
+/* Set a CSS variable on an element, or remove it when value is ''. Only
+   touches the element when the value really changes (no needless observer runs). */
+function setStyleVar(el, name, value) {
+    if (el.style.getPropertyValue(name) === value) return;
+    if (value) el.style.setProperty(name, value);
+    else el.style.removeProperty(name);
+}
+
+/* SillyTavern's own popups, when this version has them. */
+function popupApi() {
+    const c = SillyTavern.getContext();
+    if (typeof c.callGenericPopup !== 'function' || !c.POPUP_TYPE) return null;
+    return { c, OK: c.POPUP_RESULT ? c.POPUP_RESULT.AFFIRMATIVE : 1 };
+}
+
+function safeDecode(text) {
+    try { return decodeURIComponent(text); } catch { return text; }
+}
 
 function esc(text) {
     return String(text).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -129,11 +174,8 @@ function toast(type, message) {
 }
 
 async function confirmBox(text) {
-    const c = SillyTavern.getContext();
-    if (typeof c.callGenericPopup === 'function' && c.POPUP_TYPE) {
-        const OK = c.POPUP_RESULT ? c.POPUP_RESULT.AFFIRMATIVE : 1;
-        return (await c.callGenericPopup(esc(text), c.POPUP_TYPE.CONFIRM)) === OK;
-    }
+    const popup = popupApi();
+    if (popup) return (await popup.c.callGenericPopup(esc(text), popup.c.POPUP_TYPE.CONFIRM)) === popup.OK;
     return window.confirm(text);
 }
 
@@ -303,13 +345,18 @@ function setupCustomCssMove() {
 
 /* ---------- notification (toast) styles ---------- */
 
+/* No prototype, so ids such as "constructor" are not found where there is no style. */
 function allToastStyles() {
-    return Object.assign({}, BUILTIN_TOASTS, getSettings().customToasts);
+    return Object.assign(Object.create(null), BUILTIN_TOASTS, getSettings().customToasts);
+}
+
+function isCustomToast(id) {
+    return Object.hasOwn(getSettings().customToasts, id);
 }
 
 function uniqueToastId(base) {
     const taken = allToastStyles();
-    let id = base === 'none' || BUILTIN_TOASTS[base] ? `${base}-custom` : base;
+    let id = base === 'none' || Object.hasOwn(BUILTIN_TOASTS, base) ? `${base}-custom` : base;
     for (let n = 2; taken[id]; n++) id = `${base}-${n}`;
     return id;
 }
@@ -336,7 +383,7 @@ function applyToastTheme() {
 /** id = null -> create new (starts empty); otherwise edit that custom style. */
 async function openToastEditor(id) {
     const s = getSettings();
-    const editing = id ? s.customToasts[id] : null;
+    const editing = id && isCustomToast(id) ? s.customToasts[id] : null;
     const startCss = editing ? editing.css : '';
 
     const wrap = document.createElement('div');
@@ -364,26 +411,30 @@ async function openToastEditor(id) {
         const newId = editing ? id : uniqueToastId(slug(name));
         settings.customToasts[newId] = { name, css };
         settings.toastTheme = newId;
-        save();
-        apply();
-        syncSettingsUI();
+        commitChange();
         toast('success', editing ? `Saved "${name}".` : `Created "${name}".`);
         return true;
     };
 
-    const c = SillyTavern.getContext();
-    if (typeof c.callGenericPopup === 'function' && c.POPUP_TYPE) {
-        const OK = c.POPUP_RESULT ? c.POPUP_RESULT.AFFIRMATIVE : 1;
+    await showEditor(wrap, commit, { focus: nameInput, large: true });
+}
+
+/* Opens an editor in SillyTavern's own popup (Save / Cancel), or in a simple
+   window of our own on versions without it. commit() returns true when the
+   values were saved; while it returns false the window stays open. */
+async function showEditor(wrap, commit, { focus = null, large = false } = {}) {
+    const popup = popupApi();
+    if (popup) {
         let saved = false;
-        const result = await c.callGenericPopup(wrap, c.POPUP_TYPE.CONFIRM, '', {
-            okButton: 'Save', cancelButton: 'Cancel', wide: true, large: true, allowVerticalScrolling: true,
-            onClosing: (popup) => {
-                if (popup.result !== OK) return true;
+        const result = await popup.c.callGenericPopup(wrap, popup.c.POPUP_TYPE.CONFIRM, '', {
+            okButton: 'Save', cancelButton: 'Cancel', wide: true, large, allowVerticalScrolling: true,
+            onClosing: (instance) => {
+                if (instance.result !== popup.OK) return true;
                 saved = commit();
                 return saved; // keep the window open while something is missing
             },
         });
-        if (result === OK && !saved) commit(); // older ST without onClosing
+        if (result === popup.OK && !saved) commit(); // older ST without onClosing
         return;
     }
 
@@ -394,7 +445,7 @@ async function openToastEditor(id) {
     box.firstChild.appendChild(wrap);
     const bar = document.createElement('div');
     bar.className = 'mg-css-actions';
-    bar.innerHTML = '<div class="menu_button" data-x="cancel">Cancel</div><div class="menu_button" data-x="save">Save</div>';
+    bar.innerHTML = '<div class="menu_button" data-x="cancel">Cancel</div><div class="menu_button mg-save" data-x="save">Save</div>';
     box.firstChild.appendChild(bar);
     bar.addEventListener('click', (event) => {
         const button = event.target.closest('[data-x]');
@@ -402,10 +453,12 @@ async function openToastEditor(id) {
         if (button.dataset.x === 'cancel' || commit()) box.remove();
     });
     document.body.appendChild(box);
-    nameInput.focus();
+    focus?.focus();
 }
 
 async function importToastFile(file) {
+    // check the size before reading, so a huge file is never loaded
+    if (file.size > MAX_TOAST_CSS * 4) throw new Error('too big');
     const css = await file.text();
     if (!css.trim() || css.length > MAX_TOAST_CSS) throw new Error('bad file');
     const name = file.name.replace(/\.css$/i, '').slice(0, 40) || 'Imported style';
@@ -413,21 +466,14 @@ async function importToastFile(file) {
     const id = uniqueToastId(slug(name));
     s.customToasts[id] = { name, css };
     s.toastTheme = id;
-    save();
-    apply();
-    syncSettingsUI();
+    commitChange();
     toast('success', `Added "${name}".`);
 }
 
-async function exportToastStyle() {
-    const s = getSettings();
-    const id = s.toastTheme;
-    const chosen = allToastStyles()[id];
-    if (chosen) {
-        downloadText(chosen.css, `${slug(chosen.name)}.css`);
-    } else {
-        toast('info', 'Pick a notification style to export first.');
-    }
+function exportToastStyle() {
+    const chosen = allToastStyles()[getSettings().toastTheme];
+    if (chosen) downloadText(chosen.css, `${slug(chosen.name)}.css`);
+    else toast('info', 'Pick a notification style to export first.');
 }
 
 /* ---------- pictures supplied by Custom CSS ---------- */
@@ -483,11 +529,7 @@ function syncCustomVars() {
     ]) {
         const source = has(own) ? own : (shared ? '--function-control-icon' : '');
         document.body.classList.toggle(cls, on && !!source);
-        const wanted = on && source ? `var(${source})` : '';
-        if (document.body.style.getPropertyValue(target) !== wanted) {
-            if (wanted) document.body.style.setProperty(target, wanted);
-            else document.body.style.removeProperty(target);
-        }
+        setStyleVar(document.body, target, on && source ? `var(${source})` : '');
     }
 
     // slider track colour + message box button gap: only when set and not "none"
@@ -495,11 +537,7 @@ function syncCustomVars() {
         ['--function-slider-track', '--mg-slider-track'],
         ['--input-icon-gap', '--mg-input-gap'],
     ]) {
-        const wanted = on && has(own) ? `var(${own})` : '';
-        if (document.body.style.getPropertyValue(target) !== wanted) {
-            if (wanted) document.body.style.setProperty(target, wanted);
-            else document.body.style.removeProperty(target);
-        }
+        setStyleVar(document.body, target, on && has(own) ? `var(${own})` : '');
     }
 
     let anyTopbarIcon = false;
@@ -509,11 +547,7 @@ function syncCustomVars() {
         const el = document.querySelector(selector);
         if (!el) continue; // some buttons are added later; the observer below re-runs this
         if (el.classList.contains('mg-icon') !== set) el.classList.toggle('mg-icon', set);
-        const wanted = set ? `var(${variable})` : '';
-        if (el.style.getPropertyValue('--mg-icon') !== wanted) {
-            if (set) el.style.setProperty('--mg-icon', wanted);
-            else el.style.removeProperty('--mg-icon');
-        }
+        setStyleVar(el, '--mg-icon', set ? `var(${variable})` : '');
     }
     document.body.classList.toggle('mg-topbar', anyTopbarIcon);
 }
@@ -616,6 +650,326 @@ function applyKeyMarks() {
         const wanted = swapKeyMarkText(current, on);
         if (wanted !== current) input.setAttribute('placeholder', wanted);
     }
+}
+
+/* ---------- Asphodel index: a magazine cover on the welcome screen ---------- */
+
+/* The cover stars the welcome character (SillyTavern's "welcome page
+   assistant"): its name is the masthead and its picture the cover. The three
+   cover lines are the user's own; an empty line takes the default. The cover
+   sits right under SillyTavern's welcome header (logo, version, recent chats
+   button) and takes the place of the welcome character's greeting. */
+const INDEX_DEFAULTS = {
+    kicker: 'THE LONG NIGHT ISSUE',
+    headline: 'Letters that arrive\nafter midnight',
+    sub: '+ NOTES FROM THE DREAM ARCHIVE',
+};
+const INDEX_LIMITS = { kicker: 40, headline: 80, sub: 60 };
+const INDEX_FIELDS = ['kicker', 'headline', 'sub'];
+const INDEX_COLOR_KEYS = ['name', 'kicker', 'headline', 'sub'];
+const ASSISTANT_KEY = 'assistant';                 // where SillyTavern keeps the welcome character
+const DEFAULT_ASSISTANT = 'default_Assistant.png'; // SillyTavern's own default
+const DEFAULT_ASSISTANT_NAME = 'SillyTavern';      // what the cover calls that default Assistant
+const SYSTEM_AVATAR = 'img/five.png';              // SillyTavern's picture when even that is missing
+const indexState = { cover: null, observer: null, resize: null, queued: false }; // one cover, reused
+
+/* A cover line as the user wrote it: trimmed, no control characters except
+   one line break in the headline, cut to its length. */
+function cleanIndexLine(key, value) {
+    let text = String(value ?? '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f]/g, '');
+    text = key === 'headline' ? text.split('\n').slice(0, 2).map(line => line.trim()).join('\n') : text.replace(/\n/g, ' ');
+    return text.trim().slice(0, INDEX_LIMITS[key]);
+}
+
+/* The lines the cover shows: the user's, or the default where one is empty. */
+function indexLines(source = getSettings().indexText) {
+    const lines = {};
+    for (const key of INDEX_FIELDS) lines[key] = cleanIndexLine(key, source?.[key]) || INDEX_DEFAULTS[key];
+    return lines;
+}
+
+/* The welcome character's name and picture. With none chosen, SillyTavern
+   uses its default Assistant: the cover keeps that picture and calls it
+   SillyTavern. */
+function welcomeCharacter() {
+    const c = SillyTavern.getContext();
+    let avatar = null;
+    try { avatar = c.accountStorage?.getItem(ASSISTANT_KEY) ?? null; } catch { /* treat as not chosen */ }
+    const find = (file) => (Array.isArray(c.characters) ? c.characters.find(x => x?.avatar === file) : null);
+    const chosen = avatar && avatar !== DEFAULT_ASSISTANT ? find(avatar) : null;
+    if (chosen) return { name: String(chosen.name || DEFAULT_ASSISTANT_NAME), src: `/characters/${encodeURIComponent(chosen.avatar)}` };
+    const fallback = find(DEFAULT_ASSISTANT);
+    return {
+        name: DEFAULT_ASSISTANT_NAME,
+        src: fallback ? `/characters/${encodeURIComponent(DEFAULT_ASSISTANT)}` : SYSTEM_AVATAR,
+    };
+}
+
+/* A colour the user typed, or '' when it is empty or not a colour. */
+function cleanIndexColor(value) {
+    const text = safeCssValue(value, '');
+    return text && CSS.supports('color', text) ? text : '';
+}
+
+function indexColors(source = getSettings().indexColors) {
+    return Object.fromEntries(INDEX_COLOR_KEYS.map(key => [key, cleanIndexColor(source?.[key])]));
+}
+
+/* Volume = the year, number = the day of the year. */
+function issueInfo(date = new Date()) {
+    const start = new Date(date.getFullYear(), 0, 0);
+    const day = Math.round((new Date(date.getFullYear(), date.getMonth(), date.getDate()) - start) / 86400000);
+    return {
+        year: date.getFullYear(),
+        day,
+        month: date.toLocaleString('en', { month: 'long' }).toUpperCase(),
+    };
+}
+
+function buildIndex(extraClass = '') {
+    const cover = document.createElement('section');
+    cover.className = `ar-index ${extraClass}`.trim();
+    cover.setAttribute('aria-label', 'Asphodel index');
+    cover.innerHTML = `
+        <img class="ar-index-picture" alt="" decoding="async" hidden>
+        <div class="ar-index-top">
+            <div class="ar-index-meta"><span data-ar="vol"></span><span data-ar="no"></span><span data-ar="month"></span></div>
+            <h2 class="ar-index-name" data-ar="name"></h2>
+        </div>
+        <div class="ar-index-bottom">
+            <div class="ar-index-lines">
+                <span class="ar-index-kicker" data-ar="kicker"></span>
+                <span class="ar-index-headline" data-ar="headline"></span>
+                <span class="ar-index-sub" data-ar="sub"></span>
+            </div>
+            <div class="ar-index-barcode" aria-hidden="true"><span class="ar-index-bars"></span><span data-ar="code"></span></div>
+        </div>`;
+    const picture = cover.querySelector('.ar-index-picture');
+    picture.addEventListener('error', () => { picture.hidden = true; });
+    picture.addEventListener('load', () => { picture.hidden = false; });
+    return cover;
+}
+
+/* Writes the cover's words and picture. Only what changed is touched, so the
+   chat observer that calls this does not keep re-running. */
+function fillIndex(cover, lines = indexLines(), colors = indexColors()) {
+    const character = welcomeCharacter();
+    const issue = issueInfo();
+    const values = {
+        vol: `VOL. ${issue.year}`,
+        no: `NO. ${issue.day}`,
+        month: issue.month,
+        name: character.name,
+        code: `${String(issue.day).padStart(4, '0')} ${issue.year}`,
+        ...lines,
+    };
+    for (const el of cover.querySelectorAll('[data-ar]')) {
+        const key = el.dataset.ar;
+        const value = values[key] ?? '';
+        if (el.textContent !== value) el.textContent = value;
+        // the browser rewrites style.color (#hex becomes rgb), so compare against what was last set
+        if (key in colors && el.dataset.arColor !== colors[key]) {
+            el.style.color = colors[key];
+            el.dataset.arColor = colors[key];
+        }
+    }
+    const picture = cover.querySelector('.ar-index-picture');
+    if (picture.getAttribute('src') !== character.src) {
+        picture.hidden = true; // shown again once it loads
+        picture.setAttribute('src', character.src);
+    }
+    fitIndexName(cover);
+}
+
+/* Long names shrink until they fit on one line. */
+function fitIndexName(cover) {
+    const name = cover.querySelector('.ar-index-name');
+    if (!name || !name.isConnected) return;
+    name.style.removeProperty('font-size');
+    let size = parseFloat(getComputedStyle(name).fontSize) || 42;
+    const smallest = Math.max(14, size * 0.5);
+    while (name.scrollWidth > name.clientWidth + 1 && size > smallest) {
+        size -= 2;
+        name.style.fontSize = `${size}px`;
+    }
+}
+
+/* Puts the cover under the welcome header, or takes it away. */
+function placeIndex() {
+    const chat = byId('chat');
+    if (!chat) return;
+    const s = getSettings();
+    const panel = chat.querySelector(':scope > .welcomePanel');
+    const want = !!(s.enabled && s.index && panel);
+    const cover = indexState.cover;
+
+    document.body.classList.toggle('ar-index-on', want);
+    if (!want) {
+        cover?.remove();
+        return;
+    }
+    if (!cover) {
+        indexState.cover = buildIndex();
+        indexState.resize?.observe(indexState.cover);
+        return placeIndex();
+    }
+    if (cover.previousElementSibling !== panel) panel.after(cover);
+    fillIndex(cover);
+}
+
+function queuePlaceIndex() {
+    if (indexState.queued) return;
+    indexState.queued = true;
+    requestAnimationFrame(() => {
+        indexState.queued = false;
+        placeIndex();
+    });
+}
+
+/* SillyTavern rebuilds the welcome screen whenever it opens; put the cover back each time. */
+function watchIndex() {
+    const chat = byId('chat');
+    if (!chat || indexState.observer) return;
+    indexState.observer = new MutationObserver(queuePlaceIndex);
+    indexState.observer.observe(chat, { childList: true });
+    if (typeof ResizeObserver === 'function') {
+        indexState.resize = new ResizeObserver((entries) => {
+            for (const entry of entries) fitIndexName(entry.target);
+        });
+    }
+}
+
+/* Any CSS colour as #rrggbb (#rrggbbaa when see-through). The browser does
+   the reading, so rgb(), color-mix() and named colours all work. */
+function cssColorToHex(css) {
+    const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+    if (!ctx) return '';
+    ctx.fillStyle = '#000';
+    ctx.fillStyle = css;
+    ctx.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+    const hex = (n) => n.toString(16).padStart(2, '0');
+    return `#${hex(r)}${hex(g)}${hex(b)}${a < 255 ? hex(a) : ''}`;
+}
+
+/* The colour a line has when the user sets none (the theme's), as hex. */
+function themeColorOf(cssValue) {
+    const probe = document.createElement('span');
+    probe.style.color = cssValue;
+    document.body.appendChild(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return cssColorToHex(color) || '#dcdcd2';
+}
+
+async function openIndexEditor() {
+    const s = getSettings();
+    const colorRow = (key) => `
+            <span class="mg-index-color" data-color="${key}">
+                <toolcool-color-picker class="mg-index-pick" button-width="1.6rem" button-height="1.6rem" button-padding="0"></toolcool-color-picker>
+                <input type="text" class="text_pole mg-index-code" maxlength="60" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Colour of this line">
+            </span>`;
+    const wrap = document.createElement('div');
+    wrap.className = 'mg-css-editor mg-index-editor';
+    wrap.innerHTML = `
+        <h3>Asphodel index</h3>
+        <p class="mg-css-hint">The name and picture come from your welcome character. Leave a line or a colour empty to use the default shown in it.</p>
+        <div class="mg-index-preview"></div>
+        <div class="mg-index-field"><span class="mg-index-head"><span>Name <small>colour only</small></span>${colorRow('name')}</span></div>
+        <div class="mg-index-field"><span class="mg-index-head"><label for="mg_index_kicker">Small line above</label>${colorRow('kicker')}</span>
+            <input type="text" id="mg_index_kicker" class="text_pole" data-field="kicker" maxlength="${INDEX_LIMITS.kicker}"></div>
+        <div class="mg-index-field"><span class="mg-index-head"><label for="mg_index_headline">Headline <small>up to 2 lines</small></label>${colorRow('headline')}</span>
+            <textarea id="mg_index_headline" class="text_pole" data-field="headline" rows="2" maxlength="${INDEX_LIMITS.headline}"></textarea></div>
+        <div class="mg-index-field"><span class="mg-index-head"><label for="mg_index_sub">Small line below</label>${colorRow('sub')}</span>
+            <input type="text" id="mg_index_sub" class="text_pole" data-field="sub" maxlength="${INDEX_LIMITS.sub}"></div>
+        <div class="mg-index-reset menu_button" role="button" tabindex="0">Reset to default</div>`;
+
+    const fields = {};
+    for (const key of INDEX_FIELDS) {
+        const field = wrap.querySelector(`[data-field="${key}"]`);
+        field.placeholder = INDEX_DEFAULTS[key];
+        field.value = cleanIndexLine(key, s.indexText[key]);
+        fields[key] = field;
+    }
+
+    const preview = buildIndex('ar-index-mini');
+    wrap.querySelector('.mg-index-preview').appendChild(preview);
+    const typedLines = () => Object.fromEntries(INDEX_FIELDS.map(key => [key, fields[key].value]));
+    const codes = {};
+    const typedColors = () => Object.fromEntries(INDEX_COLOR_KEYS.map(key => [key, codes[key].value]));
+    const refresh = () => fillIndex(preview, indexLines(typedLines()), indexColors(typedColors()));
+
+    /* colour rows: the swatch and the code box follow each other */
+    const saved = indexColors();
+    const themeText = themeColorOf('var(--ar-ui-text)');
+    const themeAccent = themeColorOf('var(--mg-accent-text)');
+    const themes = {};
+    const pickers = {};
+    const quiet = { busy: false, timer: 0 }; // a swatch set from code reports a change; ignore that one
+    const setPicker = (key, color) => {
+        quiet.busy = true;
+        pickers[key].setAttribute('color', color);
+        clearTimeout(quiet.timer);
+        quiet.timer = setTimeout(() => { quiet.busy = false; }, 200);
+    };
+    for (const key of INDEX_COLOR_KEYS) {
+        const row = wrap.querySelector(`[data-color="${key}"]`);
+        const theme = themes[key] = key === 'kicker' ? themeAccent : themeText;
+        codes[key] = row.querySelector('.mg-index-code');
+        pickers[key] = row.querySelector('.mg-index-pick');
+        codes[key].placeholder = theme; // the theme's own colour, used while the box is empty
+        codes[key].value = saved[key];
+        pickers[key].setAttribute('color', saved[key] || theme);
+        pickers[key].addEventListener('change', (event) => {
+            const rgba = event.detail?.rgba;
+            if (quiet.busy || !rgba) return;
+            codes[key].value = cssColorToHex(rgba);
+            refresh();
+        });
+        codes[key].addEventListener('change', () => {
+            const color = cleanIndexColor(codes[key].value);
+            if (!color) codes[key].value = ''; // not a colour: back to the theme's
+            setPicker(key, color || theme);
+            refresh();
+        });
+    }
+
+    wrap.addEventListener('input', refresh);
+    refresh();
+    indexState.resize?.observe(preview); // fitted again once the popup is on screen
+
+    const reset = wrap.querySelector('.mg-index-reset');
+    const resetAll = () => {
+        for (const field of Object.values(fields)) field.value = '';
+        for (const key of INDEX_COLOR_KEYS) {
+            codes[key].value = '';
+            setPicker(key, themes[key]);
+        }
+        refresh();
+    };
+    reset.addEventListener('click', resetAll);
+    reset.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); resetAll(); }
+    });
+
+    const commit = () => {
+        const settings = getSettings();
+        const text = {};
+        for (const key of INDEX_FIELDS) {
+            const value = cleanIndexLine(key, fields[key].value);
+            if (value) text[key] = value;
+        }
+        const colors = {};
+        for (const [key, value] of Object.entries(indexColors(typedColors()))) if (value) colors[key] = value;
+        settings.indexText = text;
+        settings.indexColors = colors;
+        commitChange();
+        toast('success', 'Saved the cover.');
+        return true;
+    };
+
+    await showEditor(wrap, commit, { focus: fields.kicker });
+    indexState.resize?.unobserve(preview);
 }
 
 /* ---------- base layer (from Moonlit Echoes) ---------- */
@@ -724,8 +1078,9 @@ function avatarUrls(rawSrc) {
         }
     } catch { /* fall through to the path checks */ }
 
-    if (!type && trimmed.startsWith('characters/')) { type = 'avatar'; file = decodeURIComponent(trimmed.slice('characters/'.length)); }
-    if (!type && trimmed.startsWith('User%20Avatars/')) { type = 'persona'; file = decodeURIComponent(trimmed.slice('User%20Avatars/'.length)); }
+    // safeDecode: one file name with a stray "%" must not stop every other avatar
+    if (!type && trimmed.startsWith('characters/')) { type = 'avatar'; file = safeDecode(trimmed.slice('characters/'.length)); }
+    if (!type && trimmed.startsWith('User%20Avatars/')) { type = 'persona'; file = safeDecode(trimmed.slice('User%20Avatars/'.length)); }
     if (!type && trimmed.startsWith('User Avatars/')) { type = 'persona'; file = trimmed.slice('User Avatars/'.length); }
 
     if (type === 'avatar' || type === 'persona') {
@@ -740,13 +1095,13 @@ function avatarUrls(rawSrc) {
 
 function updateAvatars() {
     if (!getSettings().enabled) return;
+    const css = (url) => `url("${url.replace(/["\\\n]/g, (ch) => encodeURIComponent(ch))}")`;
     for (const mes of document.querySelectorAll('#chat .mes')) {
         const img = mes.querySelector('.avatar img');
         const src = img?.getAttribute('src') || img?.getAttribute('data-src');
         if (!src || mes.dataset.mgAvatar === src) continue;
         const urls = avatarUrls(src);
         if (!urls) continue;
-        const css = (url) => `url("${url.replace(/["\\\n]/g, encodeURIComponent)}")`;
         mes.dataset.mgAvatar = src;
         mes.style.setProperty('--mes-avatar-thumb-url', css(urls.thumb));
         mes.style.setProperty('--mes-avatar-original-url', css(urls.original));
@@ -775,7 +1130,7 @@ function watchFormHeight() {
         if (height > 0) document.documentElement.style.setProperty('--formSheldHeight', `${height}px`);
     };
     if (typeof ResizeObserver === 'function') new ResizeObserver(update).observe(form);
-    window.addEventListener('resize', update);
+    else window.addEventListener('resize', update);
     update();
 }
 
@@ -906,9 +1261,9 @@ function storePreset(name) {
 }
 
 async function askText(title, value) {
-    const c = SillyTavern.getContext();
-    if (typeof c.callGenericPopup === 'function' && c.POPUP_TYPE?.INPUT !== undefined) {
-        const result = await c.callGenericPopup(esc(title), c.POPUP_TYPE.INPUT, value || '');
+    const popup = popupApi();
+    if (popup && popup.c.POPUP_TYPE.INPUT !== undefined) {
+        const result = await popup.c.callGenericPopup(esc(title), popup.c.POPUP_TYPE.INPUT, value || '');
         return typeof result === 'string' ? result : null;
     }
     return window.prompt(title, value || '');
@@ -983,15 +1338,17 @@ function watchThemePicker() {
 
 /* A tap on the text beside a checkbox does nothing on a phone, so a finger
    that lands on it while scrolling can't flip the setting. Checkboxes whose
-   box is hidden (the label is the only thing to tap) are left alone. */
+   box is hidden, and empty labels drawn as switches (the label is the only
+   thing to tap), are left alone. */
 const TOUCH_QUERY = '(pointer: coarse), (max-width: 1000px)';
+const touchMedia = window.matchMedia(TOUCH_QUERY);
 /* SillyTavern's own menus, panels and popups — the same list as in moonlit-base.css.
    Chat messages and other extensions' windows are outside it and left alone. */
 const UI_ZONES = '#top-bar, #top-settings-holder, .drawer-content, #form_sheld, dialog, .popup, #dialogue_popup, #character_popup, #select_chat_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, #completion_prompt_manager_popup, #options, #extensionsMenu';
 
 function watchCheckboxLabels() {
     document.addEventListener('click', (event) => {
-        if (!getSettings().enabled || !window.matchMedia(TOUCH_QUERY).matches) return;
+        if (!touchMedia.matches || !getSettings().enabled) return;
         const target = event.target;
         if (!(target instanceof Element)) return;
         const label = target.closest('label');
@@ -999,35 +1356,86 @@ function watchCheckboxLabels() {
         if (!box || box.type !== 'checkbox' || target === box) return;
         if (!label.closest(UI_ZONES)) return;
         if (target.closest('a, button, input, select, textarea, .menu_button')) return;
-        const size = box.getBoundingClientRect();
-        if (size.width < 8 || size.height < 8 || getComputedStyle(box).visibility === 'hidden') return;
+        // A label with no text is the switch itself (e.g. JS-Slash-Runner's Toggle), not a caption.
+        if (!label.textContent.trim()) return;
+        if (checkboxIsHidden(box)) return;
         event.preventDefault();
     }, true);
+}
+
+/* Hidden boxes behind custom switches. Size alone is not enough: moonlit-base.css
+   gives panel checkboxes a 16px size (it skips only "sr-only" boxes), so a box
+   hidden another way, by opacity or clipping, can still measure 16px. */
+function checkboxIsHidden(box) {
+    const size = box.getBoundingClientRect();
+    if (size.width < 8 || size.height < 8) return true;
+    const style = getComputedStyle(box);
+    return style.visibility === 'hidden'
+        || Number(style.opacity) === 0
+        || (!!style.clipPath && style.clipPath !== 'none')
+        || (!!style.clip && style.clip !== 'auto');
+}
+
+/* ---------- sortable lists on touch screens: drag by the ☰ only ---------- */
+
+/* SillyTavern's order lists (Sampler Priority, sampler order and the like)
+   catch every touch to start a drag, so a finger that lands on one cannot
+   scroll the panel. On touch screens a small handle is laid over the ☰ at
+   the left of each row and only that handle starts a drag; the rest of the
+   row scrolls like any other part of the panel. */
+const SORT_LISTS = '.prompt_order.ui-sortable';
+const SORT_HANDLE = 'ar-sort-handle';
+const sortState = { watching: false };
+
+function applySortHandles() {
+    const $ = window.jQuery;
+    if (typeof $?.fn?.sortable !== 'function') return;
+    const on = !!getSettings().enabled && touchMedia.matches;
+    for (const list of document.querySelectorAll(SORT_LISTS)) {
+        for (const row of list.children) {
+            const handle = row.querySelector(`:scope > .${SORT_HANDLE}`);
+            if (on && !handle) {
+                const grip = document.createElement('i');
+                grip.className = SORT_HANDLE;
+                grip.setAttribute('aria-hidden', 'true');
+                row.prepend(grip);
+            } else if (!on) {
+                handle?.remove();
+            }
+        }
+        const wanted = on ? `.${SORT_HANDLE}` : false;
+        if ($(list).sortable('option', 'handle') !== wanted) $(list).sortable('option', 'handle', wanted);
+    }
+    if (!sortState.watching) {
+        sortState.watching = true;
+        touchMedia.addEventListener('change', applySortHandles);
+    }
 }
 
 /* ---------- apply ---------- */
 
 function apply() {
-    const s = getSettings();
-    const on = !!s.enabled;
-    const cols = Math.min(6, Math.max(2, Number(s.gridCols) || DEFAULTS.gridCols));
+    const on = !!getSettings().enabled;
 
     for (const name of THEME_CLASSES) document.body.classList.toggle(name, on);
-    document.body.style.setProperty('--mg-grid-cols', String(cols));
+    document.body.style.setProperty('--mg-grid-cols', String(gridCols()));
 
-    applyBase(on);
-    applyLook();
-    applyWhisper();
-    updateAvatars();
-
-    placeLibraryTools(on);
-    if (!on) setPinMode(false);
-    markPins();
-    placeCustomCss();
-    applyToastTheme();
-    syncCustomVars();
-    applyKeyMarks();
-    applyPresetTabs();
+    runSteps([
+        () => applyBase(on),
+        applyLook,
+        applyWhisper,
+        updateAvatars,
+        () => placeLibraryTools(on),
+        () => { if (!on) setPinMode(false); },
+        markPins,
+        placeCustomCss,
+        applyToastTheme,
+        syncCustomVars,
+        applyKeyMarks,
+        applyPresetTabs,
+        placeIndex,
+        applySortHandles,
+    ]);
 }
 
 /* ---------- settings panel ---------- */
@@ -1058,6 +1466,14 @@ function addSettingsPanel() {
                     <label class="checkbox_label" for="mg_enabled"><input type="checkbox" id="mg_enabled"> <span>Enable ${NAME}</span></label>
 
                     <label class="checkbox_label" for="mg_preset_tabs"><input type="checkbox" id="mg_preset_tabs"> <span>Preset tabs (Parameters / Prompts)</span></label>
+
+                    <div class="mg-index-row">
+                        <div class="mg-index-line">
+                            <label class="checkbox_label" for="mg_index"><input type="checkbox" id="mg_index"> <span>Asphodel index</span></label>
+                            <div id="mg_index_edit" class="menu_button fa-solid fa-pen mg-index-edit" role="button" tabindex="0" title="Edit the cover" aria-label="Edit the cover"></div>
+                        </div>
+                        <small class="mg-index-hint">Redesigned welcome screen, starring your character.</small>
+                    </div>
 
                     <div class="mg-set-row">
                         <label for="mg_grid_cols">Grid columns</label>
@@ -1132,66 +1548,67 @@ function addSettingsPanel() {
             </div>
         </div>`);
 
-    const $ = (id) => document.getElementById(id);
-
-    $('mg_enabled').addEventListener('change', (event) => {
+    byId('mg_enabled').addEventListener('change', (event) => {
         getSettings().enabled = event.target.checked;
         save();
         apply();
     });
 
-    $('mg_preset_tabs').addEventListener('change', (event) => {
+    byId('mg_preset_tabs').addEventListener('change', (event) => {
         getSettings().presetTabs = event.target.checked;
         save();
         apply();
     });
 
-    $('mg_grid_cols').addEventListener('change', (event) => {
+    byId('mg_index').addEventListener('change', (event) => {
+        getSettings().index = event.target.checked;
+        commitChange();
+    });
+
+    byId('mg_grid_cols').addEventListener('change', (event) => {
         getSettings().gridCols = Number(event.target.value);
         save();
         apply();
     });
 
-    $('mg_toast_theme').addEventListener('change', (event) => {
+    byId('mg_toast_theme').addEventListener('change', (event) => {
         getSettings().toastTheme = event.target.value;
-        save();
-        apply();
-        syncSettingsUI();
+        commitChange();
         toast('info', 'This is how notifications look now.');
     });
 
     const onTap = (target, fn) => {
-        const el = typeof target === 'string' ? $(target) : target;
+        const el = typeof target === 'string' ? byId(target) : target;
         el.addEventListener('click', fn);
         el.addEventListener('keydown', (event) => {
             if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); fn(); }
         });
     };
 
+    onTap('mg_index_edit', () => { openIndexEditor().catch(() => toast('error', "Couldn't open the cover editor.")); });
+
     onTap('mg_toast_new', () => openToastEditor(null));
     onTap('mg_toast_edit', () => {
-        const s = getSettings();
-        if (!s.customToasts[s.toastTheme]) { toast('info', "Built-in styles can't be edited. Tap + to make a new one."); return; }
-        openToastEditor(s.toastTheme);
+        const id = getSettings().toastTheme;
+        if (!isCustomToast(id)) { toast('info', "Built-in styles can't be edited. Tap + to make a new one."); return; }
+        openToastEditor(id);
     });
     onTap('mg_toast_delete', async () => {
-        const s = getSettings();
-        const current = s.customToasts[s.toastTheme];
-        if (!current) { toast('info', "Built-in styles can't be deleted."); return; }
+        const id = getSettings().toastTheme; // the style chosen when Delete was tapped
+        if (!isCustomToast(id)) { toast('info', "Built-in styles can't be deleted."); return; }
+        const current = getSettings().customToasts[id];
         if (!(await confirmBox(`Delete the notification style "${current.name}"?`))) return;
-        const settings = getSettings();
-        delete settings.customToasts[settings.toastTheme];
-        settings.toastTheme = DEFAULT_TOAST;
-        save();
-        apply();
-        syncSettingsUI();
+        const s = getSettings();
+        delete s.customToasts[id];
+        if (s.toastTheme === id) s.toastTheme = DEFAULT_TOAST;
+        commitChange();
         toast('success', `Deleted "${current.name}".`);
     });
-    onTap('mg_toast_import', () => $('mg_toast_file').click());
+    onTap('mg_toast_import', () => byId('mg_toast_file').click());
     onTap('mg_toast_export', () => {
-        exportToastStyle().catch(() => toast('error', "Couldn't export that style."));
+        try { exportToastStyle(); } catch { toast('error', "Couldn't export that style."); }
     });
-    $('mg_toast_file').addEventListener('change', async (event) => {
+    byId('mg_toast_file').addEventListener('change', async (event) => {
         const file = event.target.files && event.target.files[0];
         if (!file) return;
         try {
@@ -1203,7 +1620,7 @@ function addSettingsPanel() {
     });
 
     /* theme presets */
-    $('mg_preset').addEventListener('change', (event) => loadPreset(event.target.value, true));
+    byId('mg_preset').addEventListener('change', (event) => loadPreset(event.target.value, true));
 
     onTap('mg_preset_save', () => {
         const s = getSettings();
@@ -1212,7 +1629,7 @@ function addSettingsPanel() {
         toast('success', `Saved preset "${s.activePreset}".`);
     });
     onTap('mg_preset_new', () => { savePresetAs().catch(() => toast('error', "Couldn't save that preset.")); });
-    onTap('mg_preset_import', () => $('mg_preset_file').click());
+    onTap('mg_preset_import', () => byId('mg_preset_file').click());
     onTap('mg_preset_export', () => {
         try { exportPreset(); } catch (error) { toast('error', "Couldn't export that preset."); }
     });
@@ -1224,7 +1641,7 @@ function addSettingsPanel() {
         loadPreset(DEFAULT_PRESET, true);
         toast('success', `Deleted "${name}".`);
     });
-    $('mg_preset_file').addEventListener('change', async (event) => {
+    byId('mg_preset_file').addEventListener('change', async (event) => {
         const file = event.target.files && event.target.files[0];
         if (!file) return;
         try {
@@ -1266,13 +1683,13 @@ function addSettingsPanel() {
             syncColorRow(row, true);
         });
     }
-    $('mg_whisper_width').addEventListener('change', (event) => {
+    byId('mg_whisper_width').addEventListener('change', (event) => {
         const value = event.target.value.trim();
         setLook('customWhisperAvatarWidth', /^\d+(\.\d+)?$/.test(value) ? `${value}%` : value);
         event.target.value = getSettings().look.customWhisperAvatarWidth; // shows what was kept
     });
-    $('mg_whisper_align').addEventListener('change', (event) => setLook('customWhisperAvatarAlign', event.target.value));
-    $('mg_avatar_border').addEventListener('change', (event) => setLook('hideAvatarBorder', event.target.checked));
+    byId('mg_whisper_align').addEventListener('change', (event) => setLook('customWhisperAvatarAlign', event.target.value));
+    byId('mg_avatar_border').addEventListener('change', (event) => setLook('hideAvatarBorder', event.target.checked));
 
     for (const el of document.querySelectorAll('#mg_settings .mg-tab')) onTap(el, () => showTab(el.dataset.tab));
     showTab(openTab);
@@ -1334,15 +1751,14 @@ function syncColorRow(row, withPicker) {
 
 /* "Unsaved changes" line + the dimmed Save / Delete buttons. */
 function syncLookState() {
-    const $ = (id) => document.getElementById(id);
-    if (!$('mg_settings')) return;
+    if (!byId('mg_settings')) return;
     const s = getSettings();
     const isDefault = s.activePreset === DEFAULT_PRESET;
     const dirty = !sameLook(s.look, cleanLook(allPresets()[s.activePreset], lookBase())); // presets saved before a value existed get its default
 
-    $('mg_preset_save').classList.toggle('mg-locked', isDefault || !dirty);
-    $('mg_preset_delete').classList.toggle('mg-locked', isDefault);
-    const state = $('mg_preset_state');
+    byId('mg_preset_save').classList.toggle('mg-locked', isDefault || !dirty);
+    byId('mg_preset_delete').classList.toggle('mg-locked', isDefault);
+    const state = byId('mg_preset_state');
     state.hidden = !dirty;
     state.textContent = dirty
         ? (isDefault ? 'Changed from Default — tap + to keep it as your own preset.' : 'Unsaved changes — tap the disk to save.')
@@ -1350,62 +1766,75 @@ function syncLookState() {
 }
 
 function syncSettingsUI() {
-    const $ = (id) => document.getElementById(id);
-    if (!$('mg_settings')) return;
+    if (!byId('mg_settings')) return;
     const s = getSettings();
 
     const presetNames = Object.keys(allPresets());
-    $('mg_preset').innerHTML = presetNames.map(name => `<option value="${esc(name)}">${esc(name)}</option>`).join('');
-    $('mg_preset').value = s.activePreset;
+    byId('mg_preset').innerHTML = presetNames.map(name => `<option value="${esc(name)}">${esc(name)}</option>`).join('');
+    byId('mg_preset').value = s.activePreset;
 
     for (const row of document.querySelectorAll('#mg_settings .mg-color')) syncColorRow(row, true);
-    $('mg_whisper_width').value = s.look.customWhisperAvatarWidth;
-    $('mg_whisper_align').value = s.look.customWhisperAvatarAlign;
-    $('mg_avatar_border').checked = !!s.look.hideAvatarBorder;
+    byId('mg_whisper_width').value = s.look.customWhisperAvatarWidth;
+    byId('mg_whisper_align').value = s.look.customWhisperAvatarAlign;
+    byId('mg_avatar_border').checked = !!s.look.hideAvatarBorder;
     syncLookState();
 
-    $('mg_enabled').checked = !!s.enabled;
-    $('mg_preset_tabs').checked = !!s.presetTabs;
-    $('mg_grid_cols').value = String(s.gridCols);
+    byId('mg_enabled').checked = !!s.enabled;
+    byId('mg_preset_tabs').checked = !!s.presetTabs;
+    byId('mg_index').checked = !!s.index;
+    byId('mg_index_edit').classList.toggle('mg-hidden', !s.index);
+    byId('mg_grid_cols').value = String(gridCols());
 
     const styles = allToastStyles();
-    $('mg_toast_theme').innerHTML = '<option value="none">None</option>' + Object.keys(styles)
+    byId('mg_toast_theme').innerHTML = '<option value="none">None</option>' + Object.keys(styles)
         .map(id => `<option value="${esc(id)}">${esc(styles[id].name)}${BUILTIN_TOASTS[id] ? '' : ' ★'}</option>`)
         .join('');
-    $('mg_toast_theme').value = styles[s.toastTheme] ? s.toastTheme : 'none';
+    byId('mg_toast_theme').value = styles[s.toastTheme] ? s.toastTheme : 'none';
 
-    const locked = !s.customToasts[$('mg_toast_theme').value];
-    $('mg_toast_edit').classList.toggle('mg-locked', locked);
-    $('mg_toast_delete').classList.toggle('mg-locked', locked);
+    const locked = !isCustomToast(byId('mg_toast_theme').value);
+    byId('mg_toast_edit').classList.toggle('mg-locked', locked);
+    byId('mg_toast_delete').classList.toggle('mg-locked', locked);
+}
+
+/* Each start-up step runs on its own, so one that breaks (say, after a
+   SillyTavern update) does not take the rest of the theme down with it. */
+function runSteps(steps) {
+    for (const step of steps) {
+        try { step(); } catch (error) { console.error(`[${NAME}] ${step.name || 'a step'} failed`, error); }
+    }
+}
+
+/* Things that may only exist a moment after start-up. */
+function lateSteps() {
+    runSteps([
+        () => applyBase(!!getSettings().enabled),
+        applyWhisper,
+        watchAvatars,
+        watchFormHeight,
+        updateAvatars,
+        watchIndex,
+        placeIndex,
+        applySortHandles,
+    ]);
 }
 
 jQuery(() => {
-    try {
-        addSettingsPanel();
-        setupPersonaPins();
-        setupCustomCssMove();
-        watchCustomVars();
-        watchThemePicker();
-        watchCheckboxLabels();
-        watchAvatars();
-        watchFormHeight();
-        apply();
-        setTimeout(applyPresetTabs, 3000);
-        // things that may only exist a moment after start-up
-        for (const delay of [1000, 4000]) {
-            setTimeout(() => {
-                const on = !!getSettings().enabled;
-                applyBase(on);
-                applyWhisper();
-                watchAvatars();
-                watchFormHeight();
-                updateAvatars();
-            }, delay);
-        }
-        setTimeout(warnIfMoonlitActive, 5000);
-    } catch (error) {
-        console.error("[Asphodel Reverie] failed to start", error);
-    }
+    runSteps([
+        addSettingsPanel,
+        setupPersonaPins,
+        setupCustomCssMove,
+        watchCustomVars,
+        watchThemePicker,
+        watchCheckboxLabels,
+        watchIndex,
+        watchAvatars,
+        watchFormHeight,
+        apply,
+    ]);
+    setTimeout(lateSteps, 1000);
+    setTimeout(applyPresetTabs, 3000);
+    setTimeout(lateSteps, 4000);
+    setTimeout(warnIfMoonlitActive, 5000);
 });
 
 /* ---------- built-in notification style: Basic ---------- */

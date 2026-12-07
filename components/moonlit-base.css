@@ -14,6 +14,11 @@
        so chat messages and other extensions' windows keep their own look
        (the tick boxes of "Delete messages" mode keep the theme's checkbox look)
      - the avatar-border option hangs off a body class
+   Changed again on 7 December 2026:
+     - the checkbox rules skip boxes hidden with the "sr-only" class, which
+       other extensions use behind their own switches
+     - the focus outline comes back for keyboard use (mouse and touch
+       still show none)
    It loads before style.css, so Asphodel Reverie's own rules win where
    the two overlap.
    ===================================================== */
@@ -74,9 +79,10 @@
    - - - - - - - - - - - - - - - - - */
 
 
+/* [Asphodel Reverie] SillyTavern draws these only for keyboard focus; Moonlit hid them */
 body {
-    --interactable-outline-color: transparent;
-    --interactable-outline-color-faint: transparent;
+    --interactable-outline-color: var(--customThemeColor);
+    --interactable-outline-color-faint: color-mix(in srgb, var(--customThemeColor) 50%, transparent);
 }
 
 .welcomePanel {
@@ -137,8 +143,9 @@ body {
 }
 
 /* Remove Black Shadow 消除黑色陰影 */
-button:focus,
-a:focus {
+/* [Asphodel Reverie] the outline is kept for keyboard focus only */
+button:focus:not(:focus-visible),
+a:focus:not(:focus-visible) {
     outline: none;
 }
 html * {
@@ -147,7 +154,7 @@ html * {
 .custom-drawer-icon,
 .inline-drawer-icon,
 .right_menu_button,
-:where(#top-bar, #top-settings-holder, .drawer-content, #form_sheld, dialog, .popup, #dialogue_popup, #character_popup, #select_chat_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, #completion_prompt_manager_popup, #options, #extensionsMenu) input[type='checkbox'],
+:where(#top-bar, #top-settings-holder, .drawer-content, #form_sheld, dialog, .popup, #dialogue_popup, #character_popup, #select_chat_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, #completion_prompt_manager_popup, #options, #extensionsMenu) input[type='checkbox']:where(:not(.sr-only)),
 input:where(.del_checkbox)[type='checkbox'] {
     filter: none;
     box-shadow: none !important;
@@ -368,7 +375,7 @@ textarea {
 
 /* Radio & Checkbox 單選與多選框 */
 :where(#top-bar, #top-settings-holder, .drawer-content, #form_sheld, dialog, .popup, #dialogue_popup, #character_popup, #select_chat_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, #completion_prompt_manager_popup, #options, #extensionsMenu) input[type="radio"],
-:where(#top-bar, #top-settings-holder, .drawer-content, #form_sheld, dialog, .popup, #dialogue_popup, #character_popup, #select_chat_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, #completion_prompt_manager_popup, #options, #extensionsMenu) input[type="checkbox"],
+:where(#top-bar, #top-settings-holder, .drawer-content, #form_sheld, dialog, .popup, #dialogue_popup, #character_popup, #select_chat_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, #completion_prompt_manager_popup, #options, #extensionsMenu) input[type="checkbox"]:where(:not(.sr-only)),
 input:where(.del_checkbox)[type="checkbox"] {
     appearance: none;
     -webkit-appearance: none;
@@ -384,7 +391,7 @@ input:where(.del_checkbox)[type="checkbox"] {
         background-color: var(--customThemeColor);
         }
 }
-:where(#top-bar, #top-settings-holder, .drawer-content, #form_sheld, dialog, .popup, #dialogue_popup, #character_popup, #select_chat_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, #completion_prompt_manager_popup, #options, #extensionsMenu) input[type='checkbox'],
+:where(#top-bar, #top-settings-holder, .drawer-content, #form_sheld, dialog, .popup, #dialogue_popup, #character_popup, #select_chat_popup, #floatingPrompt, #cfgConfig, #logprobsViewer, #completion_prompt_manager_popup, #options, #extensionsMenu) input[type='checkbox']:where(:not(.sr-only)),
 input:where(.del_checkbox)[type='checkbox'] {
     border: none !important;
     background-color: var(--SmartThemeBodyColor);
