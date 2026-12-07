@@ -37,19 +37,19 @@ All taken on a phone, with my theme. Tap a picture to see it full size.
 
 <table>
 <tr><th width="50%">Chat</th><th width="50%">Side panel</th></tr>
-<tr><td width="50%"><img src="screenshots/chat.jpg" width="140" alt="Chat in the Whisper style"></td><td width="50%"><img src="screenshots/panel.jpg" width="140" alt="User Settings with picture sliders and checkboxes"></td></tr>
+<tr><td width="50%" align="center"><img src="screenshots/chat.jpg" width="140" alt="Chat in the Whisper style"></td><td width="50%" align="center"><img src="screenshots/panel.jpg" width="140" alt="User Settings with picture sliders and checkboxes"></td></tr>
 <tr><td width="50%">Whisper chat style. The top bar and message box icons are theme pictures.</td><td width="50%">The background, slider handles and ticked checkboxes are theme pictures.</td></tr>
 </table>
 
 <table>
 <tr><th width="33%">Persona</th><th width="33%">Library: list</th><th width="33%">Library: grid</th></tr>
-<tr><td width="33%"><img src="screenshots/persona.jpg" width="140" alt="Persona page"></td><td width="33%"><img src="screenshots/library-list.jpg" width="140" alt="Character library, list view"></td><td width="33%"><img src="screenshots/library-grid.jpg" width="140" alt="Character library, grid view"></td></tr>
+<tr><td width="33%" align="center"><img src="screenshots/persona.jpg" width="140" alt="Persona page"></td><td width="33%" align="center"><img src="screenshots/library-list.jpg" width="140" alt="Character library, list view"></td><td width="33%" align="center"><img src="screenshots/library-grid.jpg" width="140" alt="Character library, grid view"></td></tr>
 <tr><td width="33%">Magazine covers, pinning, the active persona marked.</td><td width="33%">Wide cards with a large picture and a number.</td><td width="33%">Magazine covers, 2 to 6 columns.</td></tr>
 </table>
 
 <table>
 <tr><th width="50%">Asphodel index</th><th width="50%">Cover editor</th></tr>
-<tr><td width="50%"><img src="screenshots/index.jpg" width="140" alt="Asphodel index cover on the welcome screen"></td><td width="50%"><img src="screenshots/index-editor.jpg" width="140" alt="Asphodel index cover editor"></td></tr>
+<tr><td width="50%" align="center"><img src="screenshots/index.jpg" width="140" alt="Asphodel index cover on the welcome screen"></td><td width="50%" align="center"><img src="screenshots/index-editor.jpg" width="140" alt="Asphodel index cover editor"></td></tr>
 <tr><td width="50%">The welcome screen as a magazine cover, starring the welcome character.</td><td width="50%">Cover lines and a colour for each, with a live preview.</td></tr>
 </table>
 
