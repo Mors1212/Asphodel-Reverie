@@ -33,22 +33,25 @@ Without a theme that sets pictures, you get the same layout with normal icons (i
 
 ## Screenshots
 
-All taken on a phone, with my theme.
+All taken on a phone, with my theme. Tap a picture to see it full size.
 
-| Chat | Side panel |
-| --- | --- |
-| ![Chat in the Whisper style](screenshots/chat.jpg) | ![User Settings with picture sliders and checkboxes](screenshots/panel.jpg) |
-| Whisper chat style. The top bar and message box icons are theme pictures. | The background, slider handles and ticked checkboxes are theme pictures. |
+<table>
+<tr><th width="50%">Chat</th><th width="50%">Side panel</th></tr>
+<tr><td width="50%"><img src="screenshots/chat.jpg" width="140" alt="Chat in the Whisper style"></td><td width="50%"><img src="screenshots/panel.jpg" width="140" alt="User Settings with picture sliders and checkboxes"></td></tr>
+<tr><td width="50%">Whisper chat style. The top bar and message box icons are theme pictures.</td><td width="50%">The background, slider handles and ticked checkboxes are theme pictures.</td></tr>
+</table>
 
-| Persona | Library: list | Library: grid |
-| --- | --- | --- |
-| ![Persona page](screenshots/persona.jpg) | ![Character library, list view](screenshots/library-list.jpg) | ![Character library, grid view](screenshots/library-grid.jpg) |
-| Magazine covers, pinning, the active persona marked. | Wide cards with a large picture and a number. | Magazine covers, 2 to 6 columns. |
+<table>
+<tr><th width="33%">Persona</th><th width="33%">Library: list</th><th width="33%">Library: grid</th></tr>
+<tr><td width="33%"><img src="screenshots/persona.jpg" width="140" alt="Persona page"></td><td width="33%"><img src="screenshots/library-list.jpg" width="140" alt="Character library, list view"></td><td width="33%"><img src="screenshots/library-grid.jpg" width="140" alt="Character library, grid view"></td></tr>
+<tr><td width="33%">Magazine covers, pinning, the active persona marked.</td><td width="33%">Wide cards with a large picture and a number.</td><td width="33%">Magazine covers, 2 to 6 columns.</td></tr>
+</table>
 
-| Asphodel index | Cover editor |
-| --- | --- |
-| ![Asphodel index cover on the welcome screen](screenshots/index.jpg) | ![Asphodel index cover editor](screenshots/index-editor.jpg) |
-| The welcome screen as a magazine cover, starring the welcome character. | Cover lines and a colour for each, with a live preview. |
+<table>
+<tr><th width="50%">Asphodel index</th><th width="50%">Cover editor</th></tr>
+<tr><td width="50%"><img src="screenshots/index.jpg" width="140" alt="Asphodel index cover on the welcome screen"></td><td width="50%"><img src="screenshots/index-editor.jpg" width="140" alt="Asphodel index cover editor"></td></tr>
+<tr><td width="50%">The welcome screen as a magazine cover, starring the welcome character.</td><td width="50%">Cover lines and a colour for each, with a live preview.</td></tr>
+</table>
 
 ## Features
 
