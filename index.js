@@ -221,14 +221,45 @@ function placeLibraryTools(on) {
 
 /* ---------- persona pinning ---------- */
 
-function markPins() {
-    const block = document.getElementById('user_avatar_block');
-    if (!block) return;
+/* The pins the persona list was last sorted with. */
+let sortedPins = '';
+
+function activePins() {
     const s = getSettings();
-    const pinned = new Set(s.pinned);
-    for (const card of block.querySelectorAll(':scope > .avatar-container')) {
-        card.classList.toggle('mg-pinned', s.enabled && pinned.has(card.dataset.avatarId));
+    return s.enabled ? s.pinned : [];
+}
+
+function markPins() {
+    const pinned = new Set(activePins());
+    for (const card of document.querySelectorAll('#user_avatar_block > .avatar-container')) {
+        card.classList.toggle('mg-pinned', pinned.has(card.dataset.avatarId));
     }
+}
+
+/* Put pinned personas first before SillyTavern splits its list into pages, so
+   they land on page 1. Sorted in place: SillyTavern looks personas up in this
+   same array to find their page. Every other paged list passes straight through. */
+function sortPinsFirst() {
+    const original = $.fn.pagination;
+    if (typeof original !== 'function') return;
+
+    $.fn.pagination = Object.assign(function (options, ...rest) {
+        if (this.attr('id') === 'persona_pagination_container' && Array.isArray(options?.dataSource)) {
+            const pinned = new Set(activePins());
+            options.dataSource.sort((a, b) => pinned.has(b) - pinned.has(a));
+            sortedPins = String(activePins());
+        }
+        return original.call(this, options, ...rest);
+    }, original);
+}
+
+/* Rebuild the persona list, back on page 1, if the pins changed since it was sorted. */
+async function refreshPinOrder() {
+    if (String(activePins()) === sortedPins) return;
+    if (!document.querySelector('#user_avatar_block > .avatar-container')) return; // not listed yet
+    const { getUserAvatars } = await import('../../../personas.js');
+    await getUserAvatars();
+    $('#persona_pagination_container').pagination('go', 1);
 }
 
 function setPinMode(on) {
@@ -252,6 +283,7 @@ function setupPersonaPins() {
         const on = !document.body.classList.contains('mg-pin-mode');
         setPinMode(on);
         if (on) toast('info', 'Tap a persona to pin or unpin it. Tap the pin button again when done.');
+        else refreshPinOrder();
     });
 
     // While pin mode is on, a tap pins instead of switching persona.
@@ -1428,6 +1460,7 @@ function apply() {
         () => placeLibraryTools(on),
         () => { if (!on) setPinMode(false); },
         markPins,
+        refreshPinOrder,
         placeCustomCss,
         applyToastTheme,
         syncCustomVars,
@@ -1821,6 +1854,7 @@ function lateSteps() {
 jQuery(() => {
     runSteps([
         addSettingsPanel,
+        sortPinsFirst,
         setupPersonaPins,
         setupCustomCssMove,
         watchCustomVars,

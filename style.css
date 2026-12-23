@@ -734,8 +734,13 @@ body.mg-persona #user_avatar_block > .avatar-container > .avatar > img {
     filter: none !important;
 }
 
-/* name over the bottom fade */
+/* no box of its own: the name sits at the bottom of the cover, the status icons at the top */
 body.mg-persona #user_avatar_block > .avatar-container > .character_select_container {
+    display: contents !important;
+}
+
+/* name over the bottom fade */
+body.mg-persona #user_avatar_block > .avatar-container .character_name_block {
     position: absolute !important;
     left: 0 !important;
     right: 0 !important;
@@ -746,21 +751,13 @@ body.mg-persona #user_avatar_block > .avatar-container > .character_select_conta
 
     width: auto !important;
     max-width: none !important;
+    min-width: 0 !important;
     height: auto !important;
     margin: 0 !important;
-    padding: 34px 6px 9px !important;
+    padding: 34px 6px 14px !important;
 
     background: linear-gradient(rgba(8, 8, 10, 0), rgba(8, 8, 10, 0.94)) !important;
     text-align: center !important;
-}
-
-body.mg-persona #user_avatar_block > .avatar-container .character_name_block {
-    display: block !important;
-    width: 100% !important;
-    max-width: none !important;
-    min-width: 0 !important;
-    margin: 0 !important;
-    padding: 0 !important;
 }
 
 body.mg-persona #user_avatar_block > .avatar-container .ch_name {
@@ -821,59 +818,86 @@ body.mg-persona #user_avatar_block > .avatar-container.selected .character_name_
     color: var(--mg-accent-text);
 }
 
-/* the default persona gets a quiet label under its name */
-body.mg-persona #user_avatar_block > .avatar-container.default_persona .character_name_block::after {
-    content: "DEFAULT";
-    display: block;
-    margin-top: 6px;
-    font-family: var(--mg-mono);
-    font-size: 8px;
-    font-style: normal;
-    line-height: 1;
-    letter-spacing: 0.2em;
-    color: var(--SmartThemeEmColor);
-}
+/* ----- status icons, from the top right corner inwards: pin, lock, default -----
+   lock = locked to the character, speech bubbles = locked to the chat */
 
-/* chat / character lock badges: icons only, under the name */
 body.mg-persona #user_avatar_block > .avatar-container .avatar_container_states {
-    display: flex !important;
-    flex: none !important;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 4px;
-    margin: 5px 0 0 !important;
-    padding: 0 !important;
-}
-
-body.mg-persona #user_avatar_block > .avatar-container .avatar_container_states .menu_button {
-    margin: 0 !important;
-    padding: 2px 4px !important;
-    font-size: 10px !important;
-}
-
-body.mg-persona #user_avatar_block > .avatar-container .avatar_container_states .label {
-    display: none !important;
-}
-
-/* ----- pinned personas: first in the grid, with a pin mark ----- */
-
-body.mg-persona #user_avatar_block > .avatar-container.mg-pinned {
-    order: -1;
-}
-
-body.mg-persona #user_avatar_block > .avatar-container.mg-pinned::after {
-    content: "\f08d";
     position: absolute;
-    top: 7px;
-    right: 8px;
+    top: 0;
+    right: 0;
     z-index: 4;
-    font-family: "Font Awesome 6 Free";
+    display: none;
+    flex-flow: row-reverse wrap;
+    gap: 4px;
+    box-sizing: border-box;
+    max-width: 100%;
+    margin: 0;
+    padding: 7px 6px 14px 12px;
+
+    /* a soft shade, so the icons show on bright pictures */
+    background: radial-gradient(farthest-side at 100% 0, rgba(8, 8, 10, 0.72), rgba(8, 8, 10, 0));
+
     font-size: 11px;
-    font-weight: 900;
     line-height: 1;
     color: var(--SmartThemeBodyColor);
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
-    pointer-events: none;
+}
+
+body.mg-persona #user_avatar_block > .avatar-container:is(.mg-pinned, .default_persona, .locked_to_chat, .locked_to_character) .avatar_container_states {
+    display: flex;
+}
+
+body.mg-persona #user_avatar_block > .avatar-container.mg-pinned .avatar_container_states::before,
+body.mg-persona #user_avatar_block > .avatar-container.default_persona .avatar_container_states::after {
+    width: 14px;
+    font-family: "Font Awesome 6 Free";
+    font-weight: 900;
+    text-align: center;
+}
+
+body.mg-persona #user_avatar_block > .avatar-container.mg-pinned .avatar_container_states::before {
+    content: "\f08d";
+}
+
+body.mg-persona #user_avatar_block > .avatar-container.default_persona .avatar_container_states::after {
+    content: "\f521";
+    font-size: 10px;
+    line-height: 11px;
+}
+
+/* SillyTavern's lock badges, down to one plain icon each */
+body.mg-persona #user_avatar_block > .avatar-container .avatar_state {
+    width: 14px !important;
+    min-width: 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    justify-content: center;
+    border: 0 !important;
+    background: none !important;
+    box-shadow: none !important;
+    filter: none !important;
+    opacity: 1 !important;
+}
+
+body.mg-persona #user_avatar_block > .avatar-container .avatar_state .icon {
+    width: auto;
+    max-width: none;
+    font-size: 11px;
+    line-height: 1;
+    opacity: 1;
+    color: inherit;
+}
+
+body.mg-persona #user_avatar_block > .avatar-container .locked_to_chat_label .icon {
+    font-size: 10px;
+}
+
+/* the chat lock wins over the character lock, so only that one shows */
+body.mg-persona #user_avatar_block > .avatar-container :is(.avatar_state .label, .locked_to_chat_label .fa-lock, .locked_to_character_label .label_icon),
+body.mg-persona #user_avatar_block > .avatar-container.locked_to_chat .locked_to_character_label {
+    display: none;
 }
 
 /* pin mode: every cover shows it can be tapped */
